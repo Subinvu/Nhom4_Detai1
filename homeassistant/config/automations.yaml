@@ -1,0 +1,49 @@
+- id: "huit_alert_mqtt_notification"
+  alias: "Cảnh báo cục bộ khi nhận sự kiện bất thường MQTT"
+  description: "Hiển thị Persistent Notification trực tiếp trên Home Assistant (hoạt động 100% Local Offline)"
+  triggers:
+    - trigger: mqtt
+      topic: "huit/smarthome/alerts"
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.payload | trim != '' and trigger.payload | trim != 'NORMAL' }}"
+  actions:
+    - action: persistent_notification.create
+      data:
+        notification_id: "huit_smarthome_alert"
+        title: "⚠️ Cảnh báo Nhà thông minh (Local Alert)"
+        message: >-
+          {% if trigger.payload_json is defined and trigger.payload_json.message is defined %}
+          [{{ trigger.payload_json.level | default('ALERT') }} - {{ trigger.payload_json.source | default('SYSTEM') }}]
+          {{ trigger.payload_json.message }}
+          {% else %}
+          {{ trigger.payload }}
+          {% endif %}
+  mode: queued
+
+- id: "huit_alert_esp32_offline"
+  alias: "Cảnh báo mất kết nối ESP32 (LWT)"
+  description: "Tự động báo động đỏ trên Dashboard khi ESP32 chuyển sang trạng thái offline"
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.trang_thai_ket_noi_esp32
+      to: "off"
+  actions:
+    - action: persistent_notification.create
+      data:
+        notification_id: "huit_esp32_offline"
+        title: "🔴 Mất kết nối thiết bị ESP32"
+        message: "Thiết bị ESP32 phòng khách đã chuyển sang trạng thái OFFLINE (LWT). Vui lòng kiểm tra nguồn hoặc mạng Wi-Fi nội bộ!"
+  mode: single
+
+- id: "huit_clear_esp32_online"
+  alias: "Xóa cảnh báo khi ESP32 kết nối lại"
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.trang_thai_ket_noi_esp32
+      to: "on"
+  actions:
+    - action: persistent_notification.dismiss
+      data:
+        notification_id: "huit_esp32_offline"
+  mode: single

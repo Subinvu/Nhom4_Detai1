@@ -1,0 +1,42 @@
+# ==========================================================
+# .gitignore — Dự án SmartHome Local Server (Nhóm 4 – Đề tài 01)
+# Loại bỏ file build tạm, dữ liệu nhạy cảm runtime và tài liệu không liên quan
+# ==========================================================
+
+# --- PlatformIO / Wokwi / IDE / Python ---
+SmartHome_Local_Simulation/.pio/
+SmartHome_Local_Simulation/.vscode/
+.vscode/
+**/__pycache__/
+*.py[cod]
+*.log
+.DS_Store
+Thumbs.db
+
+# --- Office temporary lock files ---
+~$*
+*.tmp
+
+# --- Home Assistant runtime, DB & auth secrets (KHÔNG push) ---
+homeassistant/config/.storage/
+homeassistant/config/.cloud/
+homeassistant/config/.cache/
+homeassistant/config/.ha_run.lock
+homeassistant/config/.HA_VERSION
+homeassistant/config/home-assistant.log*
+homeassistant/config/home-assistant_v2.db*
+homeassistant/config/tts/
+homeassistant/config/blueprints/
+homeassistant/config/www/
+
+# --- Tài liệu không liên quan (mẫu KLTN khác đề tài, PDF tham khảo, bản nháp cũ) ---
+TaiLieu/Khóa-luận-tốt-nghiệp-KLTN_CNTT023_0911_new (1).docx
+TaiLieu/Bao_Cao_KLTN_CNTT023_H-OLE_SafeScan_fix.pptx
+TaiLieu/Tong_Hop_Nhan_Xet_GVHD_Va_Loi_AI.md
+TaiLieu/Local_Server_Smart_Home_Automation_(3) (1).pdf
+TaiLieu/Mau_bao_cao_tuan_37_de_tai_IoT_Tuan6-14(Kế hoạch 8 tuần).csv
+TaiLieu/Bao_Cao_Bao_Ve_Final_SmartHome_Nhom4.pptx
+TaiLieu/Bao_Cao_Ky_Thuat_Final_SmartHome_Nhom4.docx
+TaiLieu/Bao_Cao_Tien_Do_Tuan1_den_Tuan4_SmartHome.pptx
+TaiLieu/generate_final_report_and_slides.py
+TaiLieu/generate_pptx.py

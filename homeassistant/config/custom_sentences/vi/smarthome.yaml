@@ -1,0 +1,22 @@
+language: "vi"
+intents:
+  BatDieuHoaPhongKhach:
+    data:
+      - sentences:
+          - "(bật|mở) (điều hòa|máy lạnh|quạt) [phòng khách]"
+  TatDieuHoaPhongKhach:
+    data:
+      - sentences:
+          - "tắt (điều hòa|máy lạnh|quạt) [phòng khách]"
+  BatDenPhongKhach:
+    data:
+      - sentences:
+          - "(bật|mở) đèn [phòng khách]"
+  TatDenPhongKhach:
+    data:
+      - sentences:
+          - "tắt đèn [phòng khách]"
+  BatCheDoTuDong:
+    data:
+      - sentences:
+          - "(bật|chuyển [sang]) chế độ tự động"

@@ -1,0 +1,58 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: smarthome_mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks:
+      - smarthome_net
+
+  nodered:
+    image: nodered/node-red:latest
+    container_name: smarthome_nodered
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "1880:1880"
+    volumes:
+      - nodered_data:/data
+    environment:
+      - TZ=Asia/Ho_Chi_Minh
+      - NODE_OPTIONS=--dns-result-order=ipv4first
+    networks:
+      - smarthome_net
+
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: smarthome_homeassistant
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    ports:
+      - "8123:8123"
+    volumes:
+      - ./homeassistant/config:/config
+    environment:
+      - TZ=Asia/Ho_Chi_Minh
+    networks:
+      - smarthome_net
+
+networks:
+  smarthome_net:
+    name: smarthome_local_net
+    driver: bridge
+
+volumes:
+  mosquitto_data:
+    name: smarthome_mosquitto_data
+  mosquitto_log:
+    name: smarthome_mosquitto_log
+  nodered_data:
+    name: smarthome_nodered_data

@@ -1,0 +1,184 @@
+# Home Assistant Configuration - Hệ thống Nhà thông minh Cục bộ (Nhóm 4 - HUIT)
+default_config:
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+scene: !include scenes.yaml
+
+# ==========================================================
+# TẦNG 4: KHAI BÁO CÁC THỰC THỂ MQTT (SENSORS, SWITCHES, MODE)
+# Lưu ý: Kết nối Broker (broker.hivemq.com hoặc mosquitto:1883)
+# được cấu hình 1 lần tại UI: Settings -> Devices & Services -> Add MQTT
+# ==========================================================
+mqtt:
+  sensor:
+    - name: "Nhiệt độ phòng khách"
+      unique_id: "huit_smarthome_temp"
+      state_topic: "huit/smarthome/temp"
+      unit_of_measurement: "°C"
+      device_class: temperature
+      state_class: measurement
+      availability_topic: "huit/smarthome/status"
+      payload_available: "online"
+      payload_not_available: "offline"
+
+    - name: "Độ ẩm phòng khách"
+      unique_id: "huit_smarthome_humid"
+      state_topic: "huit/smarthome/humid"
+      unit_of_measurement: "%"
+      device_class: humidity
+      state_class: measurement
+      availability_topic: "huit/smarthome/status"
+      payload_available: "online"
+      payload_not_available: "offline"
+
+    - name: "Ánh sáng phòng khách"
+      unique_id: "huit_smarthome_light_level"
+      state_topic: "huit/smarthome/light"
+      unit_of_measurement: "%"
+      icon: mdi:brightness-6
+      state_class: measurement
+      availability_topic: "huit/smarthome/status"
+      payload_available: "online"
+      payload_not_available: "offline"
+
+    - name: "Cảnh báo hệ thống"
+      unique_id: "huit_smarthome_alerts"
+      state_topic: "huit/smarthome/alerts"
+      value_template: "{{ value_json.message if (value_json is defined and value_json.message is defined) else value }}"
+      json_attributes_topic: "huit/smarthome/alerts"
+      icon: mdi:alert-circle
+
+  binary_sensor:
+    - name: "Chuyển động phòng khách"
+      unique_id: "huit_smarthome_motion"
+      state_topic: "huit/smarthome/motion"
+      payload_on: "1"
+      payload_off: "0"
+      device_class: motion
+      availability_topic: "huit/smarthome/status"
+      payload_available: "online"
+      payload_not_available: "offline"
+
+    - name: "Trạng thái kết nối ESP32"
+      unique_id: "huit_smarthome_esp32_status"
+      state_topic: "huit/smarthome/status"
+      payload_on: "online"
+      payload_off: "offline"
+      device_class: connectivity
+
+    - name: "Cảnh báo bất thường"
+      unique_id: "huit_smarthome_abnormal"
+      state_topic: "huit/smarthome/abnormal"
+      payload_on: "ON"
+      payload_off: "OFF"
+      device_class: problem
+
+  switch:
+    - name: "Điều hòa phòng khách"
+      unique_id: "huit_smarthome_fan_switch"
+      command_topic: "huit/smarthome/fan/set"
+      state_topic: "huit/smarthome/fan/state"
+      payload_on: "ON"
+      payload_off: "OFF"
+      state_on: "ON"
+      state_off: "OFF"
+      icon: mdi:air-conditioner
+      availability_topic: "huit/smarthome/status"
+      payload_available: "online"
+      payload_not_available: "offline"
+
+    - name: "Đèn phòng khách"
+      unique_id: "huit_smarthome_light_switch"
+      command_topic: "huit/smarthome/light/set"
+      state_topic: "huit/smarthome/light/state"
+      payload_on: "ON"
+      payload_off: "OFF"
+      state_on: "ON"
+      state_off: "OFF"
+      icon: mdi:ceiling-light
+      availability_topic: "huit/smarthome/status"
+      payload_available: "online"
+      payload_not_available: "offline"
+
+  select:
+    - name: "Chế độ vận hành"
+      unique_id: "huit_smarthome_mode_select"
+      command_topic: "huit/smarthome/mode/set"
+      state_topic: "huit/smarthome/mode/state"
+      options:
+        - "AUTO"
+        - "MANUAL"
+      icon: mdi:auto-mode
+
+# ==========================================================
+# ĐIỀU KHIỂN GIỌNG NÓI CỤC BỘ (HOME ASSISTANT ASSIST)
+# Câu lệnh mẫu theo đề cương: "Bật điều hòa phòng khách"
+# ==========================================================
+intent_script:
+  BatDieuHoaPhongKhach:
+    description: "Bật điều hòa phòng khách và chuyển sang chế độ thủ công để tránh tự động ghi đè"
+    action:
+      - action: select.select_option
+        target:
+          entity_id: select.che_do_van_hanh
+        data:
+          option: "MANUAL"
+      - action: switch.turn_on
+        target:
+          entity_id: switch.dieu_hoa_phong_khach
+    speech:
+      text: "Đã bật điều hòa phòng khách và chuyển sang chế độ thủ công."
+
+  TatDieuHoaPhongKhach:
+    description: "Tắt điều hòa phòng khách"
+    action:
+      - action: select.select_option
+        target:
+          entity_id: select.che_do_van_hanh
+        data:
+          option: "MANUAL"
+      - action: switch.turn_off
+        target:
+          entity_id: switch.dieu_hoa_phong_khach
+    speech:
+      text: "Đã tắt điều hòa phòng khách."
+
+  BatDenPhongKhach:
+    description: "Bật đèn phòng khách"
+    action:
+      - action: select.select_option
+        target:
+          entity_id: select.che_do_van_hanh
+        data:
+          option: "MANUAL"
+      - action: switch.turn_on
+        target:
+          entity_id: switch.den_phong_khach
+    speech:
+      text: "Đã bật đèn phòng khách và chuyển sang chế độ thủ công."
+
+  TatDenPhongKhach:
+    description: "Tắt đèn phòng khách"
+    action:
+      - action: select.select_option
+        target:
+          entity_id: select.che_do_van_hanh
+        data:
+          option: "MANUAL"
+      - action: switch.turn_off
+        target:
+          entity_id: switch.den_phong_khach
+    speech:
+      text: "Đã tắt đèn phòng khách."
+
+  BatCheDoTuDong:
+    description: "Chuyển hệ thống về chế độ tự động hóa"
+    action:
+      - action: select.select_option
+        target:
+          entity_id: select.che_do_van_hanh
+        data:
+          option: "AUTO"
+    speech:
+      text: "Đã chuyển hệ thống nhà thông minh sang chế độ tự động."

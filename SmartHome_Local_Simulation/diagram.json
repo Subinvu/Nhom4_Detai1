@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "author": "Nhom 4 - HUIT",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-dht22", "id": "dht", "top": -140, "left": 160, "attrs": {} },
+    { "type": "wokwi-pir-motion-sensor", "id": "pir", "top": 10, "left": 200, "attrs": {} },
+    { "type": "wokwi-photoresistor-sensor", "id": "ldr", "top": 160, "left": 160, "attrs": {} },
+    { "type": "wokwi-relay-module", "id": "relay_fan", "top": -70, "left": -190, "attrs": { "transistor": "npn" } },
+    { "type": "wokwi-resistor", "id": "r_fan", "top": -55, "left": -280, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_fan", "top": -100, "left": -350, "attrs": { "color": "blue", "label": "Máy Lạnh / Quạt" } },
+    { "type": "wokwi-relay-module", "id": "relay_light", "top": 90, "left": -190, "attrs": { "transistor": "npn" } },
+    { "type": "wokwi-resistor", "id": "r_light", "top": 105, "left": -280, "attrs": { "value": "220" } },
+    { "type": "wokwi-led", "id": "led_light", "top": 60, "left": -350, "attrs": { "color": "yellow", "label": "Đèn Phòng Khách" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "dht:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "dht:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "dht:SDA", "esp:4", "green", [ "v0" ] ],
+
+    [ "pir:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "pir:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "pir:OUT", "esp:5", "green", [ "v0" ] ],
+
+    [ "ldr:VCC", "esp:3V3", "red", [ "v0" ] ],
+    [ "ldr:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "ldr:AO", "esp:34", "orange", [ "v0" ] ],
+
+    [ "relay_fan:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "relay_fan:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "relay_fan:IN", "esp:18", "cyan", [ "v0" ] ],
+    [ "relay_fan:COM", "esp:5V", "red", [ "v0" ] ],
+    [ "relay_fan:NO", "r_fan:2", "blue", [ "v0" ] ],
+    [ "r_fan:1", "led_fan:A", "blue", [ "v0" ] ],
+    [ "led_fan:C", "esp:GND.1", "black", [ "v0" ] ],
+
+    [ "relay_light:VCC", "esp:5V", "red", [ "v0" ] ],
+    [ "relay_light:GND", "esp:GND.1", "black", [ "v0" ] ],
+    [ "relay_light:IN", "esp:19", "gold", [ "v0" ] ],
+    [ "relay_light:COM", "esp:5V", "red", [ "v0" ] ],
+    [ "relay_light:NO", "r_light:2", "yellow", [ "v0" ] ],
+    [ "r_light:1", "led_light:A", "yellow", [ "v0" ] ],
+    [ "led_light:C", "esp:GND.1", "black", [ "v0" ] ]
+  ]
+}

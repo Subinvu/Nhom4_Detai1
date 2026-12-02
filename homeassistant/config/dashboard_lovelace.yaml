@@ -1,0 +1,65 @@
+# Copy toàn bộ nội dung này dán vào: Home Assistant -> Overview -> Edit Dashboard -> Raw Configuration Editor
+title: Nhà Thông Minh Cục Bộ - Nhóm 4 (HUIT)
+views:
+  - title: Phòng Khách
+    path: phong-khach
+    icon: mdi:sofa
+    cards:
+      - type: horizontal-stack
+        cards:
+          - type: gauge
+            entity: sensor.nhiet_do_phong_khach
+            name: Nhiệt độ
+            min: 0
+            max: 60
+            needle: true
+            severity:
+              green: 18
+              yellow: 28
+              red: 45
+          - type: gauge
+            entity: sensor.do_am_phong_khach
+            name: Độ ẩm
+            min: 0
+            max: 100
+            needle: true
+          - type: gauge
+            entity: sensor.anh_sang_phong_khach
+            name: Độ sáng (%)
+            min: 0
+            max: 100
+            needle: true
+
+      - type: entities
+        title: Điều khiển thiết bị & Chế độ (Remote Command)
+        show_header_toggle: false
+        entities:
+          - entity: select.che_do_van_hanh
+            name: Chế độ vận hành (AUTO / MANUAL)
+          - entity: switch.dieu_hoa_phong_khach
+            name: Điều hòa / Quạt phòng khách
+          - entity: switch.den_phong_khach
+            name: Hệ thống Đèn phòng khách
+
+      - type: entities
+        title: Giám sát trạng thái & Cảnh báo Cục bộ (Local Alerts)
+        entities:
+          - entity: binary_sensor.trang_thai_ket_noi_esp32
+            name: Kết nối ESP32 (LWT)
+          - entity: binary_sensor.chuyen_dong_phong_khach
+            name: Cảm biến hiện diện (PIR)
+          - entity: binary_sensor.canh_bao_bat_thuong
+            name: Trạng thái bất thường (Abnormal)
+          - entity: sensor.canh_bao_he_thong
+            name: Nội dung cảnh báo gần nhất
+
+      - type: history-graph
+        title: Biểu đồ cảm biến thời gian thực (2 giờ gần nhất)
+        hours_to_show: 2
+        entities:
+          - entity: sensor.nhiet_do_phong_khach
+            name: Nhiệt độ (°C)
+          - entity: sensor.do_am_phong_khach
+            name: Độ ẩm (%)
+          - entity: sensor.anh_sang_phong_khach
+            name: Độ sáng (%)

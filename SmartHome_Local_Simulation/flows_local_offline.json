@@ -1,0 +1,658 @@
+[
+  {
+    "id": "tab_smarthome_middleware",
+    "type": "tab",
+    "label": "SmartHome Local Middleware (V3)",
+    "disabled": false,
+    "info": "Middleware xử lý logic tự động hóa (Hysteresis, Chiếu sáng ngữ cảnh có Reset Timer, Chế độ AUTO/MANUAL, Đồng bộ State & Event Logging) - Nhóm 4 HUIT."
+  },
+  {
+    "id": "tab_abnormal_watchdog",
+    "type": "tab",
+    "label": "Abnormal Scenarios & Watchdog (Tuần 11)",
+    "disabled": false,
+    "info": "Giám sát kịch bản bất thường: LWT Offline, Watchdog Timeout 15s, Cảnh báo Quá nhiệt >=45°C & Kiểm tra lỗi cảm biến (NaN / ngoài dải)."
+  },
+  {
+    "id": "broker_hivemq",
+    "type": "mqtt-broker",
+    "name": "Eclipse Mosquitto Local Broker (Offline Mode)",
+    "broker": "mosquitto",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true
+  },
+  {
+    "id": "inject_init_mode",
+    "type": "inject",
+    "z": "tab_smarthome_middleware",
+    "name": "Khởi tạo chế độ AUTO",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "AUTO",
+    "payloadType": "str",
+    "x": 160,
+    "y": 60,
+    "wires": [
+      [
+        "fn_mode_manager"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_mode_set",
+    "type": "mqtt in",
+    "z": "tab_smarthome_middleware",
+    "name": "Downlink Mode (AUTO/MANUAL)",
+    "topic": "huit/smarthome/mode/set",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 190,
+    "y": 110,
+    "wires": [
+      [
+        "fn_mode_manager"
+      ]
+    ]
+  },
+  {
+    "id": "fn_mode_manager",
+    "type": "function",
+    "z": "tab_smarthome_middleware",
+    "name": "Quản lý Chế độ AUTO / MANUAL",
+    "func": "const requested = String(msg.payload || '').trim().toUpperCase();\nif (requested !== 'AUTO' && requested !== 'MANUAL') return null;\n\nconst prevMode = flow.get('operation_mode');\nflow.set('operation_mode', requested);\nglobal.set('operation_mode', requested);\n\nnode.status({\n    fill: requested === 'AUTO' ? 'green' : 'blue',\n    shape: 'dot',\n    text: `Mode: ${requested}`\n});\n\nconst stateMsg = { payload: requested };\nconst cancelTimerMsg = requested === 'MANUAL' ? { payload: 'CANCEL' } : null;\n\nlet logMsg = null;\nif (prevMode && prevMode !== requested) {\n    logMsg = {\n        payload: {\n            timestamp: new Date().toISOString(),\n            rule: 'SYSTEM_MODE',\n            trigger: `Người dùng chuyển chế độ từ ${prevMode} sang ${requested}`,\n            action: `CHẾ ĐỘ ${requested}`,\n            device: 'SYSTEM'\n        }\n    };\n}\n\nreturn [stateMsg, logMsg, cancelTimerMsg];",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 480,
+    "y": 80,
+    "wires": [
+      [
+        "mqtt_out_mode_state"
+      ],
+      [
+        "fn_event_logger"
+      ],
+      [
+        "timer_off_delay"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_mode_state",
+    "type": "mqtt out",
+    "z": "tab_smarthome_middleware",
+    "name": "State Mode (huit/smarthome/mode/state)",
+    "topic": "huit/smarthome/mode/state",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker_hivemq",
+    "x": 850,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_fan_state",
+    "type": "mqtt in",
+    "z": "tab_smarthome_middleware",
+    "name": "State Sync Fan",
+    "topic": "huit/smarthome/fan/state",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 500,
+    "wires": [
+      [
+        "fn_state_sync"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_light_state",
+    "type": "mqtt in",
+    "z": "tab_smarthome_middleware",
+    "name": "State Sync Light",
+    "topic": "huit/smarthome/light/state",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 140,
+    "y": 550,
+    "wires": [
+      [
+        "fn_state_sync"
+      ]
+    ]
+  },
+  {
+    "id": "fn_state_sync",
+    "type": "function",
+    "z": "tab_smarthome_middleware",
+    "name": "Đồng bộ trạng thái Actuator từ ESP32",
+    "func": "const val = String(msg.payload || '').trim().toUpperCase();\nif (val !== 'ON' && val !== 'OFF') return null;\n\nif (msg.topic === 'huit/smarthome/fan/state') {\n    flow.set('fan_state', val);\n} else if (msg.topic === 'huit/smarthome/light/state') {\n    flow.set('light_state', val);\n}\n\nconst f = flow.get('fan_state') || 'OFF';\nconst l = flow.get('light_state') || 'OFF';\nnode.status({ fill: 'blue', shape: 'dot', text: `Fan:${f} | Light:${l}` });\nreturn null;",
+    "outputs": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 450,
+    "y": 525,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_temp",
+    "type": "mqtt in",
+    "z": "tab_smarthome_middleware",
+    "name": "Uplink Temp (°C)",
+    "topic": "huit/smarthome/temp",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 190,
+    "wires": [
+      [
+        "fn_climate_rule"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_humid",
+    "type": "mqtt in",
+    "z": "tab_smarthome_middleware",
+    "name": "Uplink Humid (%)",
+    "topic": "huit/smarthome/humid",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 245,
+    "wires": [
+      [
+        "fn_telemetry_store"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_motion",
+    "type": "mqtt in",
+    "z": "tab_smarthome_middleware",
+    "name": "Uplink Motion (PIR)",
+    "topic": "huit/smarthome/motion",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 350,
+    "wires": [
+      [
+        "fn_lighting_rule"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_light",
+    "type": "mqtt in",
+    "z": "tab_smarthome_middleware",
+    "name": "Uplink Light (% Sáng)",
+    "topic": "huit/smarthome/light",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 410,
+    "wires": [
+      [
+        "fn_lighting_rule"
+      ]
+    ]
+  },
+  {
+    "id": "fn_telemetry_store",
+    "type": "function",
+    "z": "tab_smarthome_middleware",
+    "name": "Lưu Context Độ ẩm",
+    "func": "const h = parseFloat(msg.payload);\nif (!isNaN(h)) {\n    flow.set('current_humid', h);\n    node.status({ fill: 'blue', shape: 'ring', text: `Humid: ${h}%` });\n}\nreturn null;",
+    "outputs": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 410,
+    "y": 245,
+    "wires": []
+  },
+  {
+    "id": "fn_climate_rule",
+    "type": "function",
+    "z": "tab_smarthome_middleware",
+    "name": "Rule 1: Điều hòa Hysteresis (26°C - 28°C)",
+    "func": "const temp = parseFloat(msg.payload);\nif (isNaN(temp) || temp < -10 || temp > 80) return null;\n\nflow.set('current_temp', temp);\n\nconst mode = flow.get('operation_mode') || 'AUTO';\nif (mode !== 'AUTO') {\n    node.status({ fill: 'grey', shape: 'ring', text: `MANUAL | T=${temp}°C` });\n    return null;\n}\n\nlet fanState = flow.get('fan_state') || 'OFF';\nlet commandMsg = null;\nlet logMsg = null;\n\nconst UPPER_LIMIT = 28.0;\nconst LOWER_LIMIT = 26.0;\n\nif (temp >= UPPER_LIMIT && fanState !== 'ON') {\n    fanState = 'ON';\n    flow.set('fan_state', fanState);\n    node.status({ fill: 'green', shape: 'dot', text: `ON | T=${temp}°C >= 28°C` });\n    commandMsg = { payload: 'ON' };\n    logMsg = {\n        payload: {\n            timestamp: new Date().toISOString(),\n            rule: 'RULE_1_CLIMATE_HYSTERESIS',\n            trigger: `Nhiệt độ (${temp}°C) >= ${UPPER_LIMIT}°C`,\n            action: 'BẬT MÁY LẠNH / QUẠT',\n            device: 'FAN'\n        }\n    };\n} else if (temp <= LOWER_LIMIT && fanState !== 'OFF') {\n    fanState = 'OFF';\n    flow.set('fan_state', fanState);\n    node.status({ fill: 'blue', shape: 'ring', text: `OFF | T=${temp}°C <= 26°C` });\n    commandMsg = { payload: 'OFF' };\n    logMsg = {\n        payload: {\n            timestamp: new Date().toISOString(),\n            rule: 'RULE_1_CLIMATE_HYSTERESIS',\n            trigger: `Nhiệt độ (${temp}°C) <= ${LOWER_LIMIT}°C`,\n            action: 'TẮT MÁY LẠNH / QUẠT',\n            device: 'FAN'\n        }\n    };\n} else {\n    node.status({ fill: fanState === 'ON' ? 'green' : 'grey', shape: 'ring', text: `Giữ ${fanState} (Deadband) | T=${temp}°C` });\n}\n\nif (commandMsg) {\n    return [commandMsg, logMsg];\n}\nreturn null;",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 190,
+    "wires": [
+      [
+        "mqtt_out_fan"
+      ],
+      [
+        "fn_event_logger"
+      ]
+    ]
+  },
+  {
+    "id": "fn_lighting_rule",
+    "type": "function",
+    "z": "tab_smarthome_middleware",
+    "name": "Rule 2: Chiếu sáng Ngữ cảnh (PIR + LDR %)",
+    "func": "if (msg.topic === 'huit/smarthome/motion') {\n    flow.set('current_motion', parseInt(msg.payload, 10));\n} else if (msg.topic === 'huit/smarthome/light') {\n    flow.set('current_light', parseInt(msg.payload, 10));\n}\n\nconst mode = flow.get('operation_mode') || 'AUTO';\nif (mode !== 'AUTO') {\n    node.status({ fill: 'grey', shape: 'ring', text: 'MANUAL | Bỏ qua tự động đèn' });\n    return [null, null, { payload: 'CANCEL' }];\n}\n\nconst motion = flow.get('current_motion') || 0;\nconst lightPct = flow.get('current_light');\nconst lightState = flow.get('light_state') || 'OFF';\n\nif (lightPct === undefined || isNaN(lightPct)) return null;\n\nconst DARK_ON_THRESHOLD = 45;\nconst BRIGHT_OFF_THRESHOLD = 60;\n\nif (lightPct >= BRIGHT_OFF_THRESHOLD) {\n    if (lightState === 'ON') {\n        flow.set('light_state', 'OFF');\n        node.status({ fill: 'blue', shape: 'ring', text: `Trời sáng (${lightPct}%) -> TẮT ĐÈN` });\n        return [\n            { payload: 'OFF' },\n            {\n                payload: {\n                    timestamp: new Date().toISOString(),\n                    rule: 'RULE_2_SMART_LIGHTING',\n                    trigger: `Ánh sáng tự nhiên đủ (${lightPct}% >= ${BRIGHT_OFF_THRESHOLD}%)`,\n                    action: 'TẮT ĐÈN TIẾT KIỆM ĐIỆN',\n                    device: 'LIGHT'\n                }\n            },\n            { payload: 'CANCEL' }\n        ];\n    }\n    node.status({ fill: 'grey', shape: 'ring', text: `Đủ sáng (${lightPct}%) | Đèn OFF` });\n    return [null, null, { payload: 'CANCEL' }];\n}\n\nif (motion === 1 && lightPct < DARK_ON_THRESHOLD) {\n    if (lightState !== 'ON') {\n        flow.set('light_state', 'ON');\n        node.status({ fill: 'green', shape: 'dot', text: `Có người + Tối (${lightPct}%) -> BẬT ĐÈN` });\n        return [\n            { payload: 'ON' },\n            {\n                payload: {\n                    timestamp: new Date().toISOString(),\n                    rule: 'RULE_2_SMART_LIGHTING',\n                    trigger: `PIR=1 VÀ Độ sáng=${lightPct}% (< ${DARK_ON_THRESHOLD}%)`,\n                    action: 'BẬT HỆ THỐNG ĐÈN',\n                    device: 'LIGHT'\n                }\n            },\n            { payload: 'CANCEL' }\n        ];\n    }\n    node.status({ fill: 'green', shape: 'dot', text: 'Có người lại -> Hủy đếm lùi, giữ đèn ON' });\n    return [null, null, { payload: 'CANCEL' }];\n}\n\nif (motion === 0 && lightState === 'ON') {\n    node.status({ fill: 'yellow', shape: 'ring', text: 'Hết người -> Đếm lùi 10s tắt đèn' });\n    return [null, null, { payload: 'TRIGGER_OFF_TIMER' }];\n}\n\nreturn null;",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 370,
+    "wires": [
+      [
+        "mqtt_out_light"
+      ],
+      [
+        "fn_event_logger"
+      ],
+      [
+        "timer_off_delay"
+      ]
+    ]
+  },
+  {
+    "id": "timer_off_delay",
+    "type": "trigger",
+    "z": "tab_smarthome_middleware",
+    "name": "Off-Delay Timer (10 giây)",
+    "op1": "",
+    "op2": "OFF",
+    "op1type": "nul",
+    "op2type": "str",
+    "duration": "10",
+    "extend": false,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "CANCEL",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1,
+    "x": 810,
+    "y": 410,
+    "wires": [
+      [
+        "fn_execute_turn_off_light"
+      ]
+    ]
+  },
+  {
+    "id": "fn_execute_turn_off_light",
+    "type": "function",
+    "z": "tab_smarthome_middleware",
+    "name": "Xác nhận Tắt đèn sau trễ",
+    "func": "const mode = flow.get('operation_mode') || 'AUTO';\nif (mode !== 'AUTO') return null;\nif ((flow.get('light_state') || 'OFF') !== 'ON') return null;\n\nflow.set('light_state', 'OFF');\n\nreturn [\n    { payload: 'OFF' },\n    {\n        payload: {\n            timestamp: new Date().toISOString(),\n            rule: 'RULE_2_SMART_LIGHTING',\n            trigger: 'Hết người quá 10s (Off-delay timer hoàn tất)',\n            action: 'TẮT HỆ THỐNG ĐÈN TIẾT KIỆM ĐIỆN',\n            device: 'LIGHT'\n        }\n    }\n];",
+    "outputs": 2,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1070,
+    "y": 410,
+    "wires": [
+      [
+        "mqtt_out_light"
+      ],
+      [
+        "fn_event_logger"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_fan",
+    "type": "mqtt out",
+    "z": "tab_smarthome_middleware",
+    "name": "Downlink Fan (huit/smarthome/fan/set)",
+    "topic": "huit/smarthome/fan/set",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker_hivemq",
+    "x": 880,
+    "y": 170,
+    "wires": []
+  },
+  {
+    "id": "mqtt_out_light",
+    "type": "mqtt out",
+    "z": "tab_smarthome_middleware",
+    "name": "Downlink Light (huit/smarthome/light/set)",
+    "topic": "huit/smarthome/light/set",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker_hivemq",
+    "x": 890,
+    "y": 320,
+    "wires": []
+  },
+  {
+    "id": "fn_event_logger",
+    "type": "function",
+    "z": "tab_smarthome_middleware",
+    "name": "Định dạng Event Log",
+    "func": "let entry = msg.payload;\nif (!entry || !entry.timestamp) return null;\n\nlet eventHistory = global.get('event_history') || [];\neventHistory.unshift(entry);\nif (eventHistory.length > 50) eventHistory.pop();\nglobal.set('event_history', eventHistory);\n\nmsg.payload = `[${entry.timestamp.substring(11, 19)}] [${entry.rule}] ${entry.action} -> Lý do: ${entry.trigger}`;\nreturn msg;",
+    "outputs": 1,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 870,
+    "y": 240,
+    "wires": [
+      [
+        "debug_event_log"
+      ]
+    ]
+  },
+  {
+    "id": "debug_event_log",
+    "type": "debug",
+    "z": "tab_smarthome_middleware",
+    "name": "Audit Event Log",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1100,
+    "y": 240,
+    "wires": []
+  },
+  {
+    "id": "mqtt_in_status_lwt",
+    "type": "mqtt in",
+    "z": "tab_abnormal_watchdog",
+    "name": "LWT Status (huit/smarthome/status)",
+    "topic": "huit/smarthome/status",
+    "qos": "1",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 190,
+    "y": 100,
+    "wires": [
+      [
+        "fn_lwt_monitor"
+      ]
+    ]
+  },
+  {
+    "id": "fn_lwt_monitor",
+    "type": "function",
+    "z": "tab_abnormal_watchdog",
+    "name": "Abnormal 1a: Giám sát LWT Offline",
+    "func": "const status = String(msg.payload || '').trim().toLowerCase();\nif (status === 'offline') {\n    flow.set('lwt_offline', true);\n    node.status({ fill: 'red', shape: 'dot', text: 'ESP32 OFFLINE (LWT)' });\n    const alertObj = {\n        level: 'CRITICAL',\n        source: 'LWT_MONITOR',\n        timestamp: new Date().toISOString(),\n        message: 'Thiết bị ESP32 mất kết nối đột ngột (LWT offline)!'\n    };\n    return [\n        { payload: 'ON' },\n        { payload: JSON.stringify(alertObj) },\n        { payload: `[ABNORMAL-LWT] ${alertObj.message}` }\n    ];\n} else if (status === 'online') {\n    flow.set('lwt_offline', false);\n    node.status({ fill: 'green', shape: 'dot', text: 'ESP32 ONLINE' });\n    const stillAbnormal = flow.get('watchdog_timeout') || flow.get('overheat_active');\n    if (!stillAbnormal) {\n        return [\n            { payload: 'OFF' },\n            { payload: 'NORMAL' },\n            { payload: '[RECOVERY-LWT] ESP32 đã kết nối lại bình thường (online).' }\n        ];\n    }\n}\nreturn null;",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 510,
+    "y": 100,
+    "wires": [
+      [
+        "mqtt_out_abnormal"
+      ],
+      [
+        "mqtt_out_alerts"
+      ],
+      [
+        "debug_abnormal_log"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_in_temp_abnormal",
+    "type": "mqtt in",
+    "z": "tab_abnormal_watchdog",
+    "name": "Uplink Temp (Watchdog & Overheat)",
+    "topic": "huit/smarthome/temp",
+    "qos": "0",
+    "datatype": "utf8",
+    "broker": "broker_hivemq",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 190,
+    "y": 260,
+    "wires": [
+      [
+        "trigger_watchdog_15s",
+        "fn_overheat_validator"
+      ]
+    ]
+  },
+  {
+    "id": "trigger_watchdog_15s",
+    "type": "trigger",
+    "z": "tab_abnormal_watchdog",
+    "name": "Watchdog Timeout (15 giây)",
+    "op1": "",
+    "op2": "WATCHDOG_TIMEOUT",
+    "op1type": "nul",
+    "op2type": "str",
+    "duration": "15",
+    "extend": true,
+    "overrideDelay": false,
+    "units": "s",
+    "reset": "",
+    "bytopic": "all",
+    "topic": "topic",
+    "outputs": 1,
+    "x": 490,
+    "y": 220,
+    "wires": [
+      [
+        "fn_watchdog_handler"
+      ]
+    ]
+  },
+  {
+    "id": "fn_watchdog_handler",
+    "type": "function",
+    "z": "tab_abnormal_watchdog",
+    "name": "Abnormal 1b: Xử lý Timeout 15s",
+    "func": "flow.set('watchdog_timeout', true);\nnode.status({ fill: 'red', shape: 'dot', text: 'TIMEOUT > 15s!' });\n\nconst alertObj = {\n    level: 'CRITICAL',\n    source: 'WATCHDOG_15S',\n    timestamp: new Date().toISOString(),\n    message: 'Watchdog Timeout: Không nhận được gói tin cảm biến ESP32 quá 15 giây!'\n};\n\nreturn [\n    { payload: 'ON' },\n    { payload: JSON.stringify(alertObj) },\n    { payload: `[ABNORMAL-WATCHDOG] ${alertObj.message}` }\n];",
+    "outputs": 3,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 760,
+    "y": 220,
+    "wires": [
+      [
+        "mqtt_out_abnormal"
+      ],
+      [
+        "mqtt_out_alerts"
+      ],
+      [
+        "debug_abnormal_log"
+      ]
+    ]
+  },
+  {
+    "id": "fn_overheat_validator",
+    "type": "function",
+    "z": "tab_abnormal_watchdog",
+    "name": "Abnormal 2: Quá nhiệt (>=45°C) & Lỗi cảm biến",
+    "func": "const raw = String(msg.payload || '').trim();\nconst temp = parseFloat(raw);\n\n// Nếu trước đó bị Watchdog Timeout mà giờ có gói tin mới -> phục hồi Watchdog\nif (flow.get('watchdog_timeout')) {\n    flow.set('watchdog_timeout', false);\n}\n\n// Trường hợp 1: Dữ liệu cảm biến lỗi (NaN hoặc ngoài dải vật lý [-10..80])\nif (isNaN(temp) || temp < -10.0 || temp > 80.0) {\n    node.status({ fill: 'yellow', shape: 'dot', text: `LỖI CẢM BIẾN (${raw})` });\n    const errObj = {\n        level: 'ERROR',\n        source: 'SENSOR_VALIDATOR',\n        timestamp: new Date().toISOString(),\n        message: `Cảm biến nhiệt độ gửi dữ liệu không hợp lệ: '${raw}' (NaN hoặc ngoài dải -10..80°C)!`\n    };\n    return [\n        { payload: 'ON' },\n        { payload: JSON.stringify(errObj) },\n        null,\n        { payload: `[ABNORMAL-SENSOR] ${errObj.message}` }\n    ];\n}\n\n// Trường hợp 2: Quá nhiệt nguy hiểm (>= 45°C) -> Cưỡng bức bật Quạt khẩn cấp kể cả chế độ MANUAL\nif (temp >= 45.0) {\n    flow.set('overheat_active', true);\n    node.status({ fill: 'red', shape: 'dot', text: `QUÁ NHIỆT ${temp}°C -> CƯỠNG BỨC BẬT QUẠT` });\n    const critObj = {\n        level: 'CRITICAL',\n        source: 'OVERHEAT_GUARD',\n        timestamp: new Date().toISOString(),\n        message: `NGUY HIỂM QUÁ NHIỆT (${temp}°C >= 45°C)! Đã cưỡng bức bật Quạt làm mát khẩn cấp!`\n    };\n    return [\n        { payload: 'ON' },\n        { payload: JSON.stringify(critObj) },\n        { payload: 'ON' },\n        { payload: `[ABNORMAL-OVERHEAT] ${critObj.message}` }\n    ];\n}\n\n// Trường hợp 3: Nhiệt độ trở lại mức an toàn (< 40°C) -> Xóa trạng thái bất thường nếu không còn lỗi khác\nif (temp < 40.0 && flow.get('overheat_active')) {\n    flow.set('overheat_active', false);\n    node.status({ fill: 'green', shape: 'dot', text: `An toàn (${temp}°C)` });\n    if (!flow.get('lwt_offline') && !flow.get('watchdog_timeout')) {\n        return [\n            { payload: 'OFF' },\n            { payload: 'NORMAL' },\n            null,\n            { payload: `[RECOVERY-TEMP] Nhiệt độ đã hạ xuống mức an toàn (${temp}°C).` }\n        ];\n    }\n} else if (!flow.get('overheat_active') && !flow.get('lwt_offline')) {\n    node.status({ fill: 'green', shape: 'ring', text: `Bình thường (${temp}°C)` });\n    return [{ payload: 'OFF' }, null, null, null];\n}\n\nreturn null;",
+    "outputs": 4,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 540,
+    "y": 330,
+    "wires": [
+      [
+        "mqtt_out_abnormal"
+      ],
+      [
+        "mqtt_out_alerts"
+      ],
+      [
+        "mqtt_out_emergency_fan"
+      ],
+      [
+        "debug_abnormal_log"
+      ]
+    ]
+  },
+  {
+    "id": "mqtt_out_abnormal",
+    "type": "mqtt out",
+    "z": "tab_abnormal_watchdog",
+    "name": "Flag Abnormal (huit/smarthome/abnormal)",
+    "topic": "huit/smarthome/abnormal",
+    "qos": "1",
+    "retain": "true",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker_hivemq",
+    "x": 1080,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "mqtt_out_alerts",
+    "type": "mqtt out",
+    "z": "tab_abnormal_watchdog",
+    "name": "Alerts JSON (huit/smarthome/alerts)",
+    "topic": "huit/smarthome/alerts",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker_hivemq",
+    "x": 1070,
+    "y": 210,
+    "wires": []
+  },
+  {
+    "id": "mqtt_out_emergency_fan",
+    "type": "mqtt out",
+    "z": "tab_abnormal_watchdog",
+    "name": "Emergency Fan Override (fan/set)",
+    "topic": "huit/smarthome/fan/set",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "broker_hivemq",
+    "x": 1060,
+    "y": 290,
+    "wires": []
+  },
+  {
+    "id": "debug_abnormal_log",
+    "type": "debug",
+    "z": "tab_abnormal_watchdog",
+    "name": "Abnormal Audit Log",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 1030,
+    "y": 370,
+    "wires": []
+  }
+]
